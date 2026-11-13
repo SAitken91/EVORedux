@@ -222,6 +222,7 @@ def main():
         dlc = sorted({r[0]: r for r in strip + dlc}.values())
         merged = {r[0]: r for r in base}
         mapping = {}
+        damaged = set()                  # (pack file code, offset, size) of pages that don't decompress
         files = []
         for code in sorted({r[3] for r in dlc}):
             assert next_code not in used and next_code < 0xfe
@@ -232,10 +233,22 @@ def main():
             dst = args.output / name
             raw = src.read_bytes()
             blocks = {(r[1] & 0x7fffffff, r[2]) for r in dlc if r[3] == code}
+            # A page that doesn't decompress (a damaged copy of the pack) is left out of the index:
+            # the game then draws that spot from a coarser level instead of stopping on it, and one
+            # bad page no longer stops the whole import (GitHub issue #2, 2026-11-13).
+            bad = set()
             for offset, size in blocks:
-                assert (offset + size) * 4 <= len(raw)
-                if size:
-                    zlib.decompress(raw[offset*4:(offset+size)*4])
+                if (offset + size) * 4 > len(raw):
+                    bad.add((offset, size))
+                elif size:
+                    try:
+                        zlib.decompress(raw[offset*4:(offset+size)*4])
+                    except zlib.error:
+                        bad.add((offset, size))
+            if bad:
+                print(f'{pack}: {src.name}: {len(bad)} of {len(blocks)} texture pages are damaged in this copy '
+                      f'of the pack and were left out', flush=True)
+                damaged.update((code, offset, size) for offset, size in bad)
             digest = hashlib.sha256(raw).hexdigest()
             if not dst.exists() or hashlib.sha256(dst.read_bytes()).hexdigest() != digest:
                 shutil.copyfile(src, dst)
@@ -243,7 +256,8 @@ def main():
                           'blocks_verified': len(blocks), 'size': len(raw)})
             next_code += 1
         for page, offset, size, code in dlc:
-            merged[page] = (page, offset, size, mapping[code])
+            if (code, offset & 0x7fffffff, size) not in damaged:
+                merged[page] = (page, offset, size, mapping[code])
         output = struct.pack('<I', len(merged)) + b''.join(
             struct.pack('<IIHB', *merged[p]) for p in sorted(merged))
         assert len(rows(output)) == len(merged)
@@ -261,7 +275,7 @@ def main():
                 'merged_pages': len(merged), 'overlapping_pages': len(base)+len(dlc)-len(merged),
                 'header': name, 'files': files, 'mapping': mapping}
         report['packs'].append(item)
-        print(f'{pack}: {len(dlc)} DLC pages, {len(merged)} merged; all compressed blocks verified', flush=True)
+        print(f'{pack}: {len(dlc)} DLC pages, {len(merged)} merged; ' + (f'{len(damaged)} damaged pages left out' if damaged else 'all compressed blocks verified'), flush=True)
     (args.output / 'object_index_manifest.json').write_text(json.dumps(report, indent=2))
 
 
