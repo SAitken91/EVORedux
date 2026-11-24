@@ -92,6 +92,9 @@ def base_area_cells(game):
 # bisecting the 65 pack cells in game (2026-11-11); without them the bikes match the base worlds and
 # the circus cargo containers, which that rectangle is kept for, still look right.
 BIKE_PART_SPILL_CELLS = {(3, 52), (4, 52), (5, 52), (3, 53), (4, 53), (5, 53), (3, 54), (4, 54), (3, 55)}
+# The same for the Micro Donkey (grey rear tyre and fenders in the DLC worlds, #2): the cells about eight
+# rows above its parts, as with the other bikes (tested in game 2026-11-24; containers still right).
+BIKE_PART_SPILL_CELLS |= {(x, y) for x in range(4, 8) for y in range(49, 52)}
 
 
 def bike_cells(game):
