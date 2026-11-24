@@ -134,7 +134,12 @@ float __fastcall vector_value(void* self, void*) {
 void __fastcall vector_reset(void* self, void*, bool checkpoint) {
     ((void(__fastcall*)(void*, void*, bool))GA(0x6208c0))(self, nullptr, checkpoint);
     VectorState* s = vector_state(self);
-    if (s && s->kind == 0 && (s->reset || !checkpoint))
+    // A full reset (track start, restart, replay start) clears every vector. Computed ones (object
+    // info positions etc.) used to keep the previous attempt's values, so a replay started from the
+    // run's last values while the run had started from the attempt before it: DLC replays went out
+    // of sync (Buccaneer Bay's rider crashed late in a clean run's replay). A checkpoint restart only
+    // resets literal vectors whose reset flag is set, as before; replays repeat those identically.
+    if (s && (!checkpoint || (s->kind == 0 && s->reset)))
         memcpy(s->values, s->initial, sizeof s->values);
     ((void(__fastcall*)(void*, void*, int))GA(0x621ab0))(self, nullptr, 0);
 }
