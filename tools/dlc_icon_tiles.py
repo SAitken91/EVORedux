@@ -3,7 +3,7 @@ r"""Colour-code the DLC items in the garage, as on the Xbox 360 (GitHub issue #1
 On the 360, an Origin of Pain item sits on a red tile and a Riders of Doom item on a green one, both
 with a small orange "+" in the corner. The PC garage menu has no DLC tile support (its items carry
 no pack field), so the tile is painted into the item icons themselves: every garage icon the pack's
-own item files list (rider gear and bike parts) gets the pack colour behind its transparent parts and
+own item and bike files list (rider gear, bike parts and the bikes themselves) gets the pack colour behind its transparent parts and
 the "+" badge in the top-left corner. Only the packs' own icon files change; base game icons don't.
 
 Icons are 256 x 256 DXT5 (.png.tex in data_misc.pak: 29-byte T5X header, then the blocks, little-endian
@@ -125,6 +125,12 @@ def pack_icons(configs, base_icons):
                 path = 'images/garage/' + icon.replace('\\', '/').lower() + '.tex'
                 if path not in base_icons and '_empty.' not in path:
                     icons.add(path)
+        elif re.fullmatch(r'pack\d+/bikes\.xml', name):
+            # The pack's bikes' own garage tiles (Gecko 520, Banshee): their icon paths start at images\.
+            xml = file_data(d, entry, decode_xmem=True).decode('utf-8-sig', 'replace')
+            for icon in re.findall(r'<bike [^>]*\bicon="([^"]+)"', re.sub(r'<!--.*?-->', '', xml, flags=re.S)):
+                path = icon.replace('\\', '/').lower() + '.tex'
+                icons.add(path)              # the PC ships its own bike_6/7 too; the pack's copies differ
     return icons
 
 
