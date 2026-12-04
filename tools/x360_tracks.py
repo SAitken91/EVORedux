@@ -53,6 +53,18 @@ def track_chunks(trk):
     return out
 
 
+def pc_header(trk):
+    """The track header after the magic and version: u8 size 0x1c, then u64 creator XUID, u32 save
+    time (seconds since 2001), u64 content id, u64 original id. The 360 wrote them big-endian; the
+    PC reads them little-endian, so downloaded 360 tracks showed upload dates decades off (GitHub
+    issue #16). Returns the header with those fields in PC order (unchanged if already PC)."""
+    trk = bytearray(trk)
+    if len(trk) >= 37 and trk[8] == 0x1c and trk[9:11] == b'\x00\x09':     # XUIDs start 0x0009
+        for at, size in ((9, 8), (17, 4), (21, 8), (29, 8)):
+            trk[at:at + size] = trk[at:at + size][::-1]
+    return bytes(trk)
+
+
 def convert(package, out_root, creator, name):
     row = {'creator': creator, 'track': name, 'package': os.path.basename(package)}
     try:
@@ -78,6 +90,9 @@ def convert(package, out_root, creator, name):
         row['magic'] = trk[:4].hex()
         if trk[:4] == X360_MAGIC:
             trk[:4] = PC_MAGIC
+        fixed = pc_header(trk)
+        if fixed != bytes(trk) or trk[:4] == PC_MAGIC:
+            trk = bytearray(fixed)
             open(trk_path, 'wb').write(trk)
         elif trk[:4] != PC_MAGIC:
             raise ValueError(f'unknown track magic {trk[:4].hex()}')
