@@ -1669,6 +1669,8 @@ DWORD definition_flags(void* collection, DWORD model) {
     return definition ? *(DWORD*)(definition + 0x50) : 0xffffffff;
 }
 
+#include "dlc_editor_objects.inl"
+
 void __fastcall load_pack_collections_and_classify(void* game, void* edx) {
     ((GameFn)LOAD_PACK_COLLECTIONS)(game, edx);
     load_dlc_audio_collections(game);
@@ -1681,6 +1683,8 @@ void __fastcall load_pack_collections_and_classify(void* game, void* edx) {
             shim_log("dlc fix: DLC object definitions not classified (no track or collection yet)");
             return;
         }
+        __try { LoadEditorDlcCategories(game, track); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { shim_log("dlc editor: category registration faulted"); }
         classify_dlc_categories(track, (BYTE*)collection, 0, names, sizeof names);
         // Pack 1 / pack 2 switch_filter: 0x20 = filter, 0x2000 = game logic.
         sprintf_s(line, "dlc fix: classified DLC object categories [%s]; switch definitions %08lx %08lx",
@@ -1737,9 +1741,10 @@ int track_world(const BYTE* trk, DWORD size) {
     return -1;
 }
 
-void load_user_track_world(DWORD id) {
+void load_user_track_world(DWORD id, bool editor = false) {
     char line[200];
     BYTE* game = *(BYTE**)GAME_GLOBAL;
+    if (!game) return;
     void* manager = *(void**)(game + 0x88);
     BYTE* track = *(BYTE**)(game + 0x30);
     if (!manager || !track) return;
@@ -1774,7 +1779,15 @@ void load_user_track_world(DWORD id) {
               size, world, current, load ? "; loading its world" : world < 0 || world > 2 ? "; no usable DLC0, kept" : "");
     shim_log(line);
     if (!load) return;
-    DWORD area = *(DWORD*)(track + 0x5b04);
+    if (editor && world > 0) {
+        const char* config = world == 1 ? "DLCContent\\OriginofPain\\data\\configs.pak"
+                                        : "DLCContent\\RidersofDoom\\data\\configs.pak";
+        if (!game_file_exists(config)) {
+            shim_log("dlc editor worlds: requested pack missing; world unchanged");
+            return;
+        }
+    }
+    DWORD area = editor ? 0 : *(DWORD*)(track + 0x5b04);
     ((ThisArgFn)WORLD_LEAVE)(*(void**)(track + 0x5ab4), nullptr, 1);
     ((ThisFn)TRACK_CLEAR)(track, nullptr);
     ((ThisArgFn)WORLD_LOAD)(track, nullptr, (DWORD)world);
@@ -1792,6 +1805,8 @@ void __fastcall play_user_track_in_its_world(void* sharing, void* edx, DWORD id,
     }
     ((PlayUserTrackFn)PLAY_USER_TRACK)(sharing, edx, id, a1, a2, a3, a4, a5, a6, a7);
 }
+
+#include "dlc_editor_worlds.inl"
 
 // ---- 11. Virtual-texture tiles left over from the previous world -----------------------------------
 // Changing world (world switch 0x4ab1c0 -> VT index loader 0x80de30) loads the new world's terrain and
@@ -1863,6 +1878,7 @@ void start_dlc_fixes() {
         shim_log("360 track v47 readers enabled; DLC asset hooks not needed (no DLCContent)");
         return;
     }
+    StartEditorWorlds();
     start_selector_fix();
     start_shader_constants_fix();
     start_renderdoc_loader();
