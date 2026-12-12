@@ -53,6 +53,8 @@ void start_ugc_feeds();     // ugc_feeds.cpp
 void start_gamelog_hook();  // gamelog_hook.cpp (opt-in)
 void start_dlc_fixes();     // dlc_fixes.cpp (only with DLCContent)
 
+void start_menu_background();
+
 static HMODULE g_self;
 static char g_key[64];
 
@@ -471,6 +473,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
         start_dlc_fixes();
         start_ticker_hook();
         start_ugc_feeds();
+        start_menu_background();
         if (HANDLE t = CreateThread(nullptr, 0, build_probe, nullptr, 0, nullptr)) CloseHandle(t);
     }
     return TRUE;
